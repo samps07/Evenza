@@ -183,10 +183,29 @@ object EventNotificationManager {
         val icon = event.icon.ifBlank { "⏳" }
         val title = event.title
 
-        val reminderNotice = when (reminderType) {
-            "1day" -> "Deadline in 1 day"
-            "6hours" -> "Deadline in 6 hours"
-            "1hour" -> "Deadline in 1 hour"
+        val reminderNotice = when {
+            reminderType == "1day" || reminderType == "1days" -> "Deadline in 1 day"
+            reminderType == "6hours" -> "Deadline in 6 hours"
+            reminderType == "1hour" -> "Deadline in 1 hour"
+            reminderType == "expiry" -> "Deadline reached!"
+            reminderType.endsWith("days") -> {
+                val days = reminderType.removeSuffix("days").toIntOrNull()
+                if (days != null && days > 0) "Deadline in $days ${if (days == 1) "day" else "days"}"
+                else "Upcoming deadline"
+            }
+            reminderType.endsWith("mins") -> {
+                val mins = reminderType.removeSuffix("mins").toIntOrNull()
+                when {
+                    mins == null || mins <= 0 -> "Upcoming deadline"
+                    mins == 1 -> "Deadline in 1 minute"
+                    mins < 60 -> "Deadline in $mins minutes"
+                    mins % 60 == 0 -> {
+                        val hrs = mins / 60
+                        "Deadline in $hrs ${if (hrs == 1) "hour" else "hours"}"
+                    }
+                    else -> "Deadline in ${mins / 60}h ${mins % 60}m"
+                }
+            }
             else -> "Deadline reached!"
         }
 

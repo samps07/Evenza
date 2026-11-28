@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Widgets
@@ -82,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -303,19 +305,68 @@ fun SettingsContent(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Model Selection Chips
+                // Model Selection + Custom Model ID Input
                 Text(
-                    text = "AI Model",
+                    text = "OpenRouter Model ID",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = textPrimary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Type or paste any model ID copied from OpenRouter (including :free models), or pick a preset below.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                    color = Color(0xFF94A3B8)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = customModelInput,
+                    onValueChange = { customModelInput = it },
+                    label = { Text("Model ID") },
+                    placeholder = { Text("baidu/ernie-5.5-flash-preview:free") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (customModelInput.isNotBlank()) {
+                            IconButton(onClick = { customModelInput = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear model ID",
+                                    tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFFEC4899),
+                        unfocusedBorderColor = if (isDark) Color(0xFF2E2724) else Color(0xFFCBD5E1),
+                        focusedContainerColor = if (isDark) Color(0xFF282321) else Color(0xFFF8FAFC),
+                        unfocusedContainerColor = if (isDark) Color(0xFF282321) else Color(0xFFF8FAFC)
+                    ),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("openrouter_custom_model_input")
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Quick presets:",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = textSecondary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
 
                 val models = listOf(
+                    "baidu/ernie-5.5-flash-preview:free" to "ERNIE 5.5 Flash (Free)",
+                    "meta-llama/llama-3.3-70b-instruct:free" to "Llama 3.3 70B (Free)",
                     "openai/gpt-4o-mini" to "gpt-4o-mini",
-                    "~openai/gpt-sol-latest" to "gpt-sol-latest",
-                    "meta-llama/llama-3.3-70b-instruct:free" to "Free Llama 70B",
-                    "google/gemini-2.0-flash-001" to "gemini-flash"
+                    "google/gemini-2.0-flash-001" to "gemini-2.0-flash"
                 )
 
                 FlowRow(
@@ -323,7 +374,7 @@ fun SettingsContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     models.forEach { (modelId, displayLabel) ->
-                        val isSelected = customModelInput == modelId
+                        val isSelected = customModelInput.trim() == modelId
                         FilterChip(
                             selected = isSelected,
                             onClick = {
@@ -490,22 +541,13 @@ fun SettingsContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (showAdvancedAi) "Hide Advanced Settings ▲" else "Custom Model / Endpoint URL ▼",
+                        text = if (showAdvancedAi) "Hide Endpoint URL ▲" else "Custom Endpoint URL ▼",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = Color(0xFF2563EB)
                     )
                 }
 
                 if (showAdvancedAi) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = customModelInput,
-                        onValueChange = { customModelInput = it },
-                        label = { Text("Custom Model ID") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = customUrlInput,

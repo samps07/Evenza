@@ -47,7 +47,9 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SentimentSatisfied
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -160,8 +162,23 @@ fun AddEditEventScreen(
             initialCat.customReminders.toSet()
         }
     }
+    val initialEventMinuteReminders = remember {
+        if (editingEvent != null && editingEvent.customRemindersJson.isNotBlank()) {
+            com.example.notifications.NotificationScheduler.parseCustomMinuteReminders(editingEvent.customRemindersJson).toSet()
+        } else {
+            initialCat.customMinuteReminders.toSet()
+        }
+    }
     var selectedReminders by remember { mutableStateOf(initialEventReminders) }
     var customDaysInput by remember { mutableStateOf("") }
+    var selectedMinuteReminders by remember { mutableStateOf(initialEventMinuteReminders) }
+    var customMinutesInput by remember { mutableStateOf("") }
+
+    // Collapsible dropdown states for secondary creation sections
+    var isIconExpanded by remember { mutableStateOf(false) }
+    var isCategoryExpanded by remember { mutableStateOf(false) }
+    var isAttachmentsExpanded by remember { mutableStateOf(false) }
+    var isNotificationsExpanded by remember { mutableStateOf(false) }
 
     var notify1Day by remember { mutableStateOf(editingEvent?.notify1DayBefore ?: (initialCat.notifyDaysBefore > 0)) }
     var notify6Hours by remember { mutableStateOf(editingEvent?.notify6HoursBefore ?: false) }
@@ -241,7 +258,10 @@ fun AddEditEventScreen(
                                     notifyExpiry,
                                     linkUrl,
                                     imageUrl,
-                                    org.json.JSONArray(selectedReminders.sorted()).toString()
+                                    com.example.notifications.NotificationScheduler.serializeCustomReminders(
+                                        days = selectedReminders,
+                                        minutes = selectedMinuteReminders
+                                    )
                                 )
                             }
                         },
@@ -618,197 +638,6 @@ fun AddEditEventScreen(
                             }
                         }
                     }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Style & Categorization Bento Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = BorderStroke(1.dp, cardBorder)
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = "CHOOSE ICON",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = Color(0xFF64748B),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    // Custom keyboard emoji input
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isDark) Color(0xFF2C2420) else Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF43281C) else Color(0xFFCBD5E1)),
-                            modifier = Modifier.size(52.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(text = icon.ifBlank { "⏳" }, fontSize = 24.sp)
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = icon,
-                            onValueChange = { input ->
-                                icon = input.take(4).ifBlank { "⏳" }
-                            },
-                            label = { Text("Type keyboard emoji") },
-                            placeholder = { Text("e.g. 🎯, 🚀, 💡, 🍣") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f).testTag("custom_emoji_input")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = "Or choose a preset:",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = Color(0xFF64748B)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        emojiPresets.forEach { emoji ->
-                            val isSelected = icon == emoji
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) (if (isDark) Color(0xFF1E3A5F) else Color(0xFFDBEAFE))
-                                else (if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) Color(0xFF2563EB) else (if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0))
-                                ),
-                                modifier = Modifier
-                                    .clickable { icon = emoji }
-                                    .testTag("emoji_preset_$emoji")
-                            ) {
-                                Text(
-                                    text = emoji,
-                                    fontSize = 20.sp,
-                                    modifier = Modifier.padding(8.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "CATEGORY",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = Color(0xFF64748B),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        categoryItems.forEach { catItem ->
-                            val isSelected = category.equals(catItem.name, ignoreCase = true)
-                            val catThemeColor = remember(catItem.colorHex) {
-                                try { Color(android.graphics.Color.parseColor(catItem.colorHex)) } catch (_: Exception) { Color(0xFF3B82F6) }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) Color(0xFF2563EB)
-                                else (if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) Color(0xFF2563EB) else (if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0))
-                                ),
-                                modifier = Modifier.clickable {
-                                    category = catItem.name
-                                    colorHex = catItem.colorHex
-                                    icon = catItem.icon
-                                    notify1Day = catItem.notifyDaysBefore > 0
-                                    selectedReminders = catItem.customReminders.toSet()
-                                }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(text = catItem.icon, fontSize = 14.sp)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = catItem.name,
-                                        color = if (isSelected) Color.White else Color(0xFF475569),
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isSelected) Color.White else catThemeColor)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "THEME COLOR (Auto from $category)",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = Color(0xFF64748B),
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    val activePresets = remember(colorHex, colorPresets) {
-                        if (colorPresets.any { it.equals(colorHex, ignoreCase = true) }) colorPresets
-                        else listOf(colorHex) + colorPresets
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        activePresets.forEach { hex ->
-                            val c = remember(hex) {
-                                try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Exception) { Color(0xFF3B82F6) }
-                            }
-                            val isSelected = colorHex.equals(hex, ignoreCase = true)
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(c)
-                                    .then(
-                                        if (isSelected) Modifier.border(3.dp, if (isDark) Color.White else Color(0xFF1E293B), CircleShape)
-                                        else Modifier
-                                    )
-                                    .clickable { colorHex = hex }
-                            )
-                        }
-                    }
-
                     Spacer(modifier = Modifier.height(16.dp))
 
                     val hasAiOcrText = remember(aiDraftResult?.rawOcrText) {
@@ -945,409 +774,870 @@ fun AddEditEventScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Attachments Bento Card (Link & Image)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = BorderStroke(1.dp, cardBorder)
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Link,
-                            contentDescription = null,
-                            tint = Color(0xFF2563EB),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "ATTACHMENTS (IN-APP ONLY)",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp
-                            ),
-                            color = Color(0xFF64748B)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Links and images are stored for detail viewing and won't crowd the home-screen widget.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF64748B)
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Link URL
-                    Text(
-                        text = "LINK / WEB ADDRESS",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = Color(0xFF64748B),
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                    OutlinedTextField(
-                        value = linkUrl,
-                        onValueChange = { linkUrl = it },
-                        placeholder = { Text("https://example.com/receipt-or-tickets") },
-                        singleLine = true,
-                        leadingIcon = {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
-                        },
-                        trailingIcon = {
-                            if (linkUrl.isNotBlank()) {
-                                IconButton(onClick = { linkUrl = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF2563EB),
-                            unfocusedBorderColor = if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0),
-                            focusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC),
-                            unfocusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("event_link_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Image Attachment
-                    Text(
-                        text = "PHOTO / RECEIPT / IMAGE",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = Color(0xFF64748B),
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-
-                    if (imageUrl.isNotBlank()) {
-                        // Image Preview Card with Delete
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(160.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(1.dp, if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0), RoundedCornerShape(16.dp))
-                        ) {
-                            AsyncImage(
-                                model = imageUrl,
-                                contentDescription = "Attached image",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.7f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                            ) {
-                                IconButton(
-                                    onClick = { imageUrl = "" },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Remove image",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // 1. Choose Icon Dropdown Card
+            CollapsibleEventSectionCard(
+                title = "Choose Icon",
+                subtitle = "Current icon: ${icon.ifBlank { "⏳" }}",
+                isExpanded = isIconExpanded,
+                onToggle = { isIconExpanded = !isIconExpanded },
+                cardBg = cardBg,
+                cardBorder = cardBorder,
+                isDark = isDark,
+                testTag = "dropdown_choose_icon",
+                leadingBadge = {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF282321) else Color(0xFFEFF6FF),
+                        modifier = Modifier.size(40.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.weight(1f).testTag("pick_photo_button")
-                        ) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF2563EB))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (imageUrl.isBlank()) "Choose Photo" else "Change Photo")
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = icon.ifBlank { "⏳" }, fontSize = 20.sp)
+                        }
+                    }
+                }
+            ) {
+                // Custom keyboard emoji input
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF2C2420) else Color(0xFFF1F5F9),
+                        border = BorderStroke(1.dp, if (isDark) Color(0xFF43281C) else Color(0xFFCBD5E1)),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = icon.ifBlank { "⏳" }, fontSize = 24.sp)
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
                     OutlinedTextField(
-                        value = imageUrl,
-                        onValueChange = { imageUrl = it },
-                        placeholder = { Text("Or paste image web URL (https://...)") },
+                        value = icon,
+                        onValueChange = { input ->
+                            icon = input.take(4).ifBlank { "⏳" }
+                        },
+                        label = { Text("Type keyboard emoji") },
+                        placeholder = { Text("e.g. 🎯, 🚀, 💡, 🍣") },
                         singleLine = true,
-                        leadingIcon = {
-                            Icon(Icons.Default.Image, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
-                        },
-                        trailingIcon = {
-                            if (imageUrl.isNotBlank()) {
-                                IconButton(onClick = { imageUrl = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        },
                         shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF2563EB),
-                            unfocusedBorderColor = if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0),
-                            focusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC),
-                            unfocusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("event_image_url_input")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("custom_emoji_input")
                     )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Or choose a preset:",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = Color(0xFF64748B)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    emojiPresets.forEach { emoji ->
+                        val isSelected = icon == emoji
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) (if (isDark) Color(0xFF1E3A5F) else Color(0xFFDBEAFE))
+                            else (if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) Color(0xFF2563EB) else (if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0))
+                            ),
+                            modifier = Modifier
+                                .clickable { icon = emoji }
+                                .testTag("emoji_preset_$emoji")
+                        ) {
+                            Text(
+                                text = emoji,
+                                fontSize = 20.sp,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Notifications Bento Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = BorderStroke(1.dp, cardBorder)
+            // 2. Category & Theme Color Dropdown Card
+            val currentThemeColor = remember(colorHex) {
+                try { Color(android.graphics.Color.parseColor(colorHex)) } catch (_: Exception) { Color(0xFF3B82F6) }
+            }
+            CollapsibleEventSectionCard(
+                title = "Category & Theme Color",
+                subtitle = category,
+                isExpanded = isCategoryExpanded,
+                onToggle = { isCategoryExpanded = !isCategoryExpanded },
+                cardBg = cardBg,
+                cardBorder = cardBorder,
+                isDark = isDark,
+                testTag = "dropdown_category",
+                leadingBadge = {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = currentThemeColor.copy(alpha = if (isDark) 0.22f else 0.14f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Palette,
+                                contentDescription = null,
+                                tint = currentThemeColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                },
+                trailingPreview = {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(currentThemeColor)
+                    )
+                }
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = Color(0xFF2563EB),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "NOTIFICATIONS & DUE-IN ALERTS",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp
+                Text(
+                    text = "CATEGORY",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    ),
+                    color = Color(0xFF64748B),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    categoryItems.forEach { catItem ->
+                        val isSelected = category.equals(catItem.name, ignoreCase = true)
+                        val catThemeColor = remember(catItem.colorHex) {
+                            try { Color(android.graphics.Color.parseColor(catItem.colorHex)) } catch (_: Exception) { Color(0xFF3B82F6) }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) Color(0xFF2563EB)
+                            else (if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) Color(0xFF2563EB) else (if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0))
                             ),
-                            color = Color(0xFF64748B)
+                            modifier = Modifier.clickable {
+                                category = catItem.name
+                                colorHex = catItem.colorHex
+                                icon = catItem.icon
+                                notify1Day = catItem.notifyDaysBefore > 0
+                                selectedReminders = catItem.customReminders.toSet()
+                                selectedMinuteReminders = catItem.customMinuteReminders.toSet()
+                            }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(text = catItem.icon, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = catItem.name,
+                                    color = if (isSelected) Color.White else Color(0xFF475569),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) Color.White else catThemeColor)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "THEME COLOR (Auto from $category)",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    ),
+                    color = Color(0xFF64748B),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                val activePresets = remember(colorHex, colorPresets) {
+                    if (colorPresets.any { it.equals(colorHex, ignoreCase = true) }) colorPresets
+                    else listOf(colorHex) + colorPresets
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    activePresets.forEach { hex ->
+                        val c = remember(hex) {
+                            try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Exception) { Color(0xFF3B82F6) }
+                        }
+                        val isSelected = colorHex.equals(hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .then(
+                                    if (isSelected) Modifier.border(3.dp, if (isDark) Color.White else Color(0xFF1E293B), CircleShape)
+                                    else Modifier
+                                )
+                                .clickable { colorHex = hex }
                         )
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-                    Text(
-                        text = "CUSTOM DAYS BEFORE EXPIRY (${category.uppercase()})",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Set multiple reminder alerts before expiry. Toggle preset options or add custom days below:",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = Color(0xFF64748B)
-                    )
+            // 3. Attachments Dropdown Card (Link & Image)
+            val attachmentSummary = when {
+                imageUrl.isNotBlank() && linkUrl.isNotBlank() -> "Photo & link attached"
+                imageUrl.isNotBlank() -> "Photo attached"
+                linkUrl.isNotBlank() -> "Link attached"
+                else -> "None attached"
+            }
+            CollapsibleEventSectionCard(
+                title = "Attachments",
+                subtitle = attachmentSummary,
+                isExpanded = isAttachmentsExpanded,
+                onToggle = { isAttachmentsExpanded = !isAttachmentsExpanded },
+                cardBg = cardBg,
+                cardBorder = cardBorder,
+                isDark = isDark,
+                testTag = "dropdown_attachments",
+                leadingBadge = {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF1E3A5F) else Color(0xFFEFF6FF),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Link,
+                                contentDescription = null,
+                                tint = Color(0xFF2563EB),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            ) {
+                Text(
+                    text = "Links and images are stored for detail viewing and won't crowd the home-screen widget.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF64748B)
+                )
 
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Link URL
+                Text(
+                    text = "LINK / WEB ADDRESS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    ),
+                    color = Color(0xFF64748B),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                OutlinedTextField(
+                    value = linkUrl,
+                    onValueChange = { linkUrl = it },
+                    placeholder = { Text("https://example.com/receipt-or-tickets") },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF2563EB), modifier = Modifier.size(18.dp))
+                    },
+                    trailingIcon = {
+                        if (linkUrl.isNotBlank()) {
+                            IconButton(onClick = { linkUrl = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF2563EB),
+                        unfocusedBorderColor = if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0),
+                        focusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC),
+                        unfocusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("event_link_input")
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Image Attachment
+                Text(
+                    text = "PHOTO / RECEIPT / IMAGE",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    ),
+                    color = Color(0xFF64748B),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+
+                if (imageUrl.isNotBlank()) {
+                    // Image Preview Card with Delete
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0), RoundedCornerShape(16.dp))
+                    ) {
+                        AsyncImage(
+                            model = if (imageUrl.startsWith("/")) java.io.File(imageUrl) else imageUrl,
+                            contentDescription = "Attached image",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        ) {
+                            IconButton(
+                                onClick = { imageUrl = "" },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Remove image",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
+                }
 
-                    // Preset chips multi-select
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pick_photo_button")
+                    ) {
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color(0xFF2563EB))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (imageUrl.isBlank()) "Choose Photo" else "Change Photo")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = imageUrl,
+                    onValueChange = { imageUrl = it },
+                    placeholder = { Text("Or paste image web URL (https://...)") },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(Icons.Default.Image, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
+                    },
+                    trailingIcon = {
+                        if (imageUrl.isNotBlank()) {
+                            IconButton(onClick = { imageUrl = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF2563EB),
+                        unfocusedBorderColor = if (isDark) Color(0xFF322C2A) else Color(0xFFE2E8F0),
+                        focusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC),
+                        unfocusedContainerColor = if (isDark) Color(0xFF25201E) else Color(0xFFF8FAFC)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("event_image_url_input")
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 4. Notifications & Due-In Alerts Dropdown Card
+            val totalActiveAlerts = selectedReminders.size +
+                selectedMinuteReminders.size +
+                (if (notify6Hours) 1 else 0) +
+                (if (notify1Hour) 1 else 0) +
+                (if (notifyExpiry) 1 else 0)
+
+            val alertsSummaryText = if (totalActiveAlerts == 0) {
+                "No alerts enabled"
+            } else {
+                val tokens = buildList {
+                    selectedReminders.sorted().take(2).forEach { add("${it}d") }
+                    selectedMinuteReminders.sorted().take(2).forEach {
+                        add(com.example.notifications.NotificationScheduler.formatMinutesShort(it))
+                    }
+                    if (notify6Hours) add("6h")
+                    if (notify1Hour) add("1h")
+                    if (notifyExpiry) add("At expiry")
+                }
+                "$totalActiveAlerts active • ${tokens.take(3).joinToString(", ")}"
+            }
+
+            CollapsibleEventSectionCard(
+                title = "Notifications & Due-In Alerts",
+                subtitle = alertsSummaryText,
+                isExpanded = isNotificationsExpanded,
+                onToggle = { isNotificationsExpanded = !isNotificationsExpanded },
+                cardBg = cardBg,
+                cardBorder = cardBorder,
+                isDark = isDark,
+                testTag = "dropdown_notifications",
+                leadingBadge = {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF2E1E40) else Color(0xFFF3E8FF),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = Color(0xFF8B5CF6),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            ) {
+                Text(
+                    text = "CUSTOM DAYS BEFORE EXPIRY (${category.uppercase()})",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Set multiple reminder alerts before expiry. Toggle preset options or add custom days below:",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = Color(0xFF64748B)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Preset day chips multi-select
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        1 to "1 Day",
+                        2 to "2 Days",
+                        3 to "3 Days",
+                        5 to "5 Days",
+                        7 to "7 Days",
+                        14 to "14 Days",
+                        30 to "30 Days"
+                    ).forEach { (days, label) ->
+                        val isSelected = selectedReminders.contains(days)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedReminders = if (isSelected) {
+                                    selectedReminders - days
+                                } else {
+                                    selectedReminders + days
+                                }
+                                if (days == 1) {
+                                    notify1Day = !isSelected
+                                }
+                            },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF2563EB),
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Add Custom Days Reminder
+                Text(
+                    text = "Add Custom Day Reminder:",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+                    color = Color(0xFF64748B)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                OutlinedTextField(
+                    value = customDaysInput,
+                    onValueChange = { input ->
+                        if (input.all { it.isDigit() } && input.length <= 4) {
+                            customDaysInput = input
+                        }
+                    },
+                    label = { Text("Days before expiry (e.g. 10)") },
+                    placeholder = { Text("Enter number of days") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_custom_days_input")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Button(
+                    onClick = {
+                        val parsed = customDaysInput.toIntOrNull()
+                        if (parsed != null && parsed > 0) {
+                            selectedReminders = selectedReminders + parsed
+                            if (parsed == 1) notify1Day = true
+                            customDaysInput = ""
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_custom_days_button")
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add Custom Day Reminder", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Custom Timed Alerts (Minutes Before Expiry)
+                Text(
+                    text = "CUSTOM TIMED ALERTS (MINUTES BEFORE)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Pick preset minute alerts or enter any custom number of minutes before expiry:",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = Color(0xFF64748B)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        5 to "5 min",
+                        10 to "10 min",
+                        15 to "15 min",
+                        30 to "30 min",
+                        45 to "45 min",
+                        120 to "120 min"
+                    ).forEach { (mins, label) ->
+                        val isSelected = selectedMinuteReminders.contains(mins)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedMinuteReminders = if (isSelected) {
+                                    selectedMinuteReminders - mins
+                                } else {
+                                    selectedMinuteReminders + mins
+                                }
+                            },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8B5CF6),
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = customMinutesInput,
+                    onValueChange = { input ->
+                        if (input.all { it.isDigit() } && input.length <= 5) {
+                            customMinutesInput = input
+                        }
+                    },
+                    label = { Text("Minutes before expiry (e.g. 20)") },
+                    placeholder = { Text("Enter number of minutes") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_custom_minutes_input")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Button(
+                    onClick = {
+                        val parsed = customMinutesInput.toIntOrNull()
+                        if (parsed != null && parsed > 0) {
+                            selectedMinuteReminders = selectedMinuteReminders + parsed
+                            customMinutesInput = ""
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_custom_minutes_button")
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add Custom Minute Alert", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+
+                // Active scheduled custom reminders (days + minutes)
+                if (selectedReminders.isNotEmpty() || selectedMinuteReminders.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Active Custom Reminders: (${selectedReminders.size + selectedMinuteReminders.size} scheduled)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                        color = Color(0xFF2563EB)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(
-                            1 to "1 Day",
-                            2 to "2 Days",
-                            3 to "3 Days",
-                            5 to "5 Days",
-                            7 to "7 Days",
-                            14 to "14 Days",
-                            30 to "30 Days"
-                        ).forEach { (days, label) ->
-                            val isSelected = selectedReminders.contains(days)
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    selectedReminders = if (isSelected) {
-                                        selectedReminders - days
-                                    } else {
-                                        selectedReminders + days
-                                    }
-                                    if (days == 1) {
-                                        notify1Day = !isSelected
-                                    }
-                                },
-                                label = { Text(label, fontSize = 11.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF2563EB),
-                                    selectedLabelColor = Color.White
-                                )
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Add Custom Days Reminder - Placed VERTICALLY for ample horizontal space
-                    Text(
-                        text = "Add Custom Day Reminder:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
-                        color = Color(0xFF64748B)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    OutlinedTextField(
-                        value = customDaysInput,
-                        onValueChange = { input ->
-                            if (input.all { it.isDigit() } && input.length <= 4) {
-                                customDaysInput = input
-                            }
-                        },
-                        label = { Text("Days before expiry (e.g. 10)") },
-                        placeholder = { Text("Enter number of days") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("add_custom_days_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Button(
-                        onClick = {
-                            val parsed = customDaysInput.toIntOrNull()
-                            if (parsed != null && parsed > 0) {
-                                selectedReminders = selectedReminders + parsed
-                                if (parsed == 1) notify1Day = true
-                                customDaysInput = ""
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
-                        modifier = Modifier.fillMaxWidth().testTag("add_custom_days_button")
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Custom Reminder", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    // Active scheduled reminders
-                    if (selectedReminders.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Active Reminders: (${selectedReminders.size} scheduled)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                            color = Color(0xFF2563EB)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            selectedReminders.sorted().forEach { days ->
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isDark) Color(0xFF1E3A5F) else Color(0xFFDBEAFE),
-                                    border = BorderStroke(1.dp, Color(0xFF3B82F6))
+                        selectedReminders.sorted().forEach { days ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDark) Color(0xFF1E3A5F) else Color(0xFFDBEAFE),
+                                border = BorderStroke(1.dp, Color(0xFF3B82F6))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+                                    Text(
+                                        text = "$days ${if (days == 1) "day" else "days"} before",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            selectedReminders = selectedReminders - days
+                                            if (days == 1) notify1Day = false
+                                        },
+                                        modifier = Modifier.size(20.dp)
                                     ) {
-                                        Text(
-                                            text = "$days days before",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove day reminder",
+                                            tint = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
+                                            modifier = Modifier.size(12.dp)
                                         )
-                                        IconButton(
-                                            onClick = {
-                                                selectedReminders = selectedReminders - days
-                                                if (days == 1) notify1Day = false
-                                            },
-                                            modifier = Modifier.size(20.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = "Remove reminder",
-                                                tint = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        selectedMinuteReminders.sorted().forEach { mins ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDark) Color(0xFF2E1E40) else Color(0xFFF3E8FF),
+                                border = BorderStroke(1.dp, Color(0xFF8B5CF6))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+                                ) {
+                                    Text(
+                                        text = com.example.notifications.NotificationScheduler.formatMinutesBefore(mins),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isDark) Color(0xFFD8B4FE) else Color(0xFF6D28D9)
+                                    )
+                                    IconButton(
+                                        onClick = { selectedMinuteReminders = selectedMinuteReminders - mins },
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove minute reminder",
+                                            tint = if (isDark) Color(0xFFD8B4FE) else Color(0xFF6D28D9),
+                                            modifier = Modifier.size(12.dp)
+                                        )
                                     }
                                 }
                             }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                    Text(
-                        text = "ADDITIONAL TIMED ALERTS",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
+                Text(
+                    text = "ADDITIONAL TIMED ALERTS",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { notify6Hours = !notify6Hours }
+                ) {
+                    Checkbox(
+                        checked = notify6Hours,
+                        onCheckedChange = { notify6Hours = it },
+                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF2563EB))
                     )
+                    Text("6 hours before", style = MaterialTheme.typography.bodyMedium)
+                }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { notify1Hour = !notify1Hour }
+                ) {
+                    Checkbox(
+                        checked = notify1Hour,
+                        onCheckedChange = { notify1Hour = it },
+                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF2563EB))
+                    )
+                    Text("1 hour before", style = MaterialTheme.typography.bodyMedium)
+                }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { notify6Hours = !notify6Hours }
-                    ) {
-                        Checkbox(
-                            checked = notify6Hours,
-                            onCheckedChange = { notify6Hours = it },
-                            colors = CheckboxDefaults.colors(checkedColor = Color(0xFF2563EB))
-                        )
-                        Text("6 hours before", style = MaterialTheme.typography.bodyMedium)
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { notify1Hour = !notify1Hour }
-                    ) {
-                        Checkbox(
-                            checked = notify1Hour,
-                            onCheckedChange = { notify1Hour = it },
-                            colors = CheckboxDefaults.colors(checkedColor = Color(0xFF2563EB))
-                        )
-                        Text("1 hour before", style = MaterialTheme.typography.bodyMedium)
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { notifyExpiry = !notifyExpiry }
-                    ) {
-                        Checkbox(
-                            checked = notifyExpiry,
-                            onCheckedChange = { notifyExpiry = it },
-                            colors = CheckboxDefaults.colors(checkedColor = Color(0xFF2563EB))
-                        )
-                        Text("At expiry", style = MaterialTheme.typography.bodyMedium)
-                    }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { notifyExpiry = !notifyExpiry }
+                ) {
+                    Checkbox(
+                        checked = notifyExpiry,
+                        onCheckedChange = { notifyExpiry = it },
+                        colors = CheckboxDefaults.colors(checkedColor = Color(0xFF2563EB))
+                    )
+                    Text("At expiry", style = MaterialTheme.typography.bodyMedium)
                 }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleEventSectionCard(
+    title: String,
+    subtitle: String,
+    isExpanded: Boolean,
+    onToggle: () -> Unit,
+    cardBg: Color,
+    cardBorder: Color,
+    isDark: Boolean,
+    testTag: String,
+    leadingBadge: @Composable () -> Unit,
+    trailingPreview: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, cardBorder)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag(testTag),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                leadingBadge()
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        ),
+                        color = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = Color(0xFF64748B)
+                    )
+                }
+                if (trailingPreview != null) {
+                    trailingPreview()
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse $title" else "Expand $title",
+                    tint = Color(0xFF64748B),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = isExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 18.dp, bottom = 18.dp)
+                ) {
+                    content()
+                }
+            }
         }
     }
 }

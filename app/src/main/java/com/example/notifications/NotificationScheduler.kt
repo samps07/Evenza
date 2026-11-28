@@ -22,12 +22,86 @@ object NotificationScheduler {
             val array = org.json.JSONArray(json)
             val list = mutableListOf<Int>()
             for (i in 0 until array.length()) {
-                val d = array.getInt(i)
-                if (d > 0 && !list.contains(d)) list.add(d)
+                val raw = array.get(i)
+                val d = when (raw) {
+                    is Number -> raw.toInt()
+                    is String -> {
+                        val trimmed = raw.trim().lowercase()
+                        when {
+                            trimmed.endsWith("m") -> null
+                            trimmed.endsWith("d") -> trimmed.removeSuffix("d").toIntOrNull()
+                            else -> trimmed.toIntOrNull()
+                        }
+                    }
+                    else -> null
+                }
+                if (d != null && d > 0 && !list.contains(d)) list.add(d)
             }
             list.sorted()
         } catch (_: Exception) {
-            json.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }.distinct().sorted()
+            json.split(",")
+                .map { it.trim().lowercase() }
+                .filter { !it.endsWith("m") }
+                .mapNotNull { it.removeSuffix("d").toIntOrNull() }
+                .filter { it > 0 }
+                .distinct()
+                .sorted()
+        }
+    }
+
+    fun parseCustomMinuteReminders(json: String): List<Int> {
+        if (json.isBlank()) return emptyList()
+        return try {
+            val array = org.json.JSONArray(json)
+            val list = mutableListOf<Int>()
+            for (i in 0 until array.length()) {
+                val raw = array.get(i)
+                if (raw is String) {
+                    val trimmed = raw.trim().lowercase()
+                    if (trimmed.endsWith("m")) {
+                        val mins = trimmed.removeSuffix("m").toIntOrNull()
+                        if (mins != null && mins > 0 && !list.contains(mins)) {
+                            list.add(mins)
+                        }
+                    }
+                }
+            }
+            list.sorted()
+        } catch (_: Exception) {
+            json.split(",")
+                .map { it.trim().lowercase() }
+                .filter { it.endsWith("m") }
+                .mapNotNull { it.removeSuffix("m").toIntOrNull() }
+                .filter { it > 0 }
+                .distinct()
+                .sorted()
+        }
+    }
+
+    fun serializeCustomReminders(days: Collection<Int>, minutes: Collection<Int> = emptyList()): String {
+        val array = org.json.JSONArray()
+        days.filter { it > 0 }.distinct().sorted().forEach { array.put(it) }
+        minutes.filter { it > 0 }.distinct().sorted().forEach { array.put("${it}m") }
+        return array.toString()
+    }
+
+    fun formatMinutesShort(minutes: Int): String {
+        return when {
+            minutes < 60 -> "${minutes}m"
+            minutes % 60 == 0 -> "${minutes / 60}h (${minutes}m)"
+            else -> "${minutes / 60}h ${minutes % 60}m"
+        }
+    }
+
+    fun formatMinutesBefore(minutes: Int): String {
+        return when {
+            minutes == 1 -> "1 min before"
+            minutes < 60 -> "$minutes mins before"
+            minutes % 60 == 0 -> {
+                val hrs = minutes / 60
+                "$hrs ${if (hrs == 1) "hr" else "hrs"} ($minutes min) before"
+            }
+            else -> "${minutes / 60}h ${minutes % 60}m before"
         }
     }
 
@@ -37,14 +111,20 @@ object NotificationScheduler {
 
         // Check event custom reminders or category-specific custom reminders
         val categoryItem = com.example.data.CategoryManager.getCategoryByName(context, event.category)
-        val eventReminders = parseCustomReminders(event.customRemindersJson)
-        val daysSet = mutableSetOf<Int>()
+        val hasExplicitCustomJson = event.customRemindersJson.isNotBlank()
+        val eventDayReminders = parseCustomReminders(event.customRemindersJson)
+        val eventMinuteReminders = parseCustomMinuteReminders(event.customRemindersJson)
 
-        if (eventReminders.isNotEmpty()) {
-            daysSet.addAll(eventReminders)
+        val daysSet = mutableSetOf<Int>()
+        val minutesSet = mutableSetOf<Int>()
+
+        if (hasExplicitCustomJson) {
+            daysSet.addAll(eventDayReminders)
+            minutesSet.addAll(eventMinuteReminders)
         } else {
             if (event.notify1DayBefore) daysSet.add(1)
             categoryItem.customReminders.forEach { if (it > 0) daysSet.add(it) }
+            categoryItem.customMinuteReminders.forEach { if (it > 0) minutesSet.add(it) }
         }
 
         if (daysSet.isNotEmpty()) {
@@ -58,6 +138,16 @@ object NotificationScheduler {
             }
         } else {
             cancelAlarm(context, alarmManager, event, "1day")
+        }
+
+        // Custom Minute Reminders
+        minutesSet.forEach { mins ->
+            val triggerTime = event.targetTimeMillis - (mins * 60_000L)
+            if (triggerTime > now) {
+                scheduleAlarm(context, alarmManager, event, "${mins}mins", triggerTime)
+            } else {
+                cancelAlarm(context, alarmManager, event, "${mins}mins")
+            }
         }
 
         // 6 Hours before
@@ -100,20 +190,29 @@ object NotificationScheduler {
     fun cancelAllReminders(context: Context, event: EventEntity) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val categoryItem = com.example.data.CategoryManager.getCategoryByName(context, event.category)
-        val eventReminders = parseCustomReminders(event.customRemindersJson)
-        eventReminders.forEach { days ->
+        val eventDayReminders = parseCustomReminders(event.customRemindersJson)
+        val eventMinuteReminders = parseCustomMinuteReminders(event.customRemindersJson)
+
+        eventDayReminders.forEach { days ->
             cancelAlarm(context, alarmManager, event, "${days}days")
+        }
+        eventMinuteReminders.forEach { mins ->
+            cancelAlarm(context, alarmManager, event, "${mins}mins")
         }
         categoryItem.customReminders.forEach { days ->
             cancelAlarm(context, alarmManager, event, "${days}days")
         }
+        categoryItem.customMinuteReminders.forEach { mins ->
+            cancelAlarm(context, alarmManager, event, "${mins}mins")
+        }
         cancelAlarm(context, alarmManager, event, "${categoryItem.notifyDaysBefore}days")
+        listOf(1, 2, 3, 5, 7, 14, 30).forEach { d ->
+            cancelAlarm(context, alarmManager, event, "${d}days")
+        }
+        listOf(5, 10, 15, 30, 45, 90, 120).forEach { m ->
+            cancelAlarm(context, alarmManager, event, "${m}mins")
+        }
         cancelAlarm(context, alarmManager, event, "1day")
-        cancelAlarm(context, alarmManager, event, "2days")
-        cancelAlarm(context, alarmManager, event, "3days")
-        cancelAlarm(context, alarmManager, event, "7days")
-        cancelAlarm(context, alarmManager, event, "14days")
-        cancelAlarm(context, alarmManager, event, "30days")
         cancelAlarm(context, alarmManager, event, "6hours")
         cancelAlarm(context, alarmManager, event, "1hour")
         cancelAlarm(context, alarmManager, event, "expiry")

@@ -81,10 +81,16 @@ class CounterViewModel(application: Application) : AndroidViewModel(application)
     // AI Configuration & State
     private val _openRouterApiKey = MutableStateFlow(prefs.getString("openrouter_api_key", "") ?: "")
     private val _openRouterModel = MutableStateFlow(
-        prefs.getString("openrouter_model", OpenRouterExpiryService.DEFAULT_MODEL) ?: OpenRouterExpiryService.DEFAULT_MODEL
+        prefs.getString("openrouter_model", OpenRouterExpiryService.DEFAULT_MODEL)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && it != "~openai/gpt-sol-latest" }
+            ?: OpenRouterExpiryService.DEFAULT_MODEL
     )
     private val _openRouterBaseUrl = MutableStateFlow(
-        prefs.getString("openrouter_base_url", OpenRouterExpiryService.DEFAULT_BASE_URL) ?: OpenRouterExpiryService.DEFAULT_BASE_URL
+        prefs.getString("openrouter_base_url", OpenRouterExpiryService.DEFAULT_BASE_URL)
+            ?.trim()
+            ?.ifBlank { OpenRouterExpiryService.DEFAULT_BASE_URL }
+            ?: OpenRouterExpiryService.DEFAULT_BASE_URL
     )
     private val _openRouterPrompt = MutableStateFlow(
         prefs.getString("openrouter_system_prompt", OpenRouterExpiryService.DEFAULT_SYSTEM_PROMPT)

@@ -9,7 +9,8 @@ data class CategoryItem(
     val icon: String = "🏷️",
     val colorHex: String = "#3B82F6",
     val notifyDaysBefore: Int = 1,
-    val customReminders: List<Int> = if (notifyDaysBefore > 0) listOf(notifyDaysBefore) else emptyList()
+    val customReminders: List<Int> = if (notifyDaysBefore > 0) listOf(notifyDaysBefore) else emptyList(),
+    val customMinuteReminders: List<Int> = emptyList()
 )
 
 object CategoryManager {
@@ -43,22 +44,32 @@ object CategoryManager {
                 val remindersList = mutableListOf<Int>()
                 if (rawReminders != null) {
                     for (r in 0 until rawReminders.length()) {
-                        val d = rawReminders.getInt(r)
+                        val d = rawReminders.optInt(r, -1)
                         if (d > 0 && !remindersList.contains(d)) remindersList.add(d)
                     }
                 }
+                val rawMinuteReminders = obj.optJSONArray("customMinuteReminders")
+                val minuteRemindersList = mutableListOf<Int>()
+                if (rawMinuteReminders != null) {
+                    for (r in 0 until rawMinuteReminders.length()) {
+                        val m = rawMinuteReminders.optInt(r, -1)
+                        if (m > 0 && !minuteRemindersList.contains(m)) minuteRemindersList.add(m)
+                    }
+                }
                 val notifyDays = obj.optInt("notifyDaysBefore", 1)
-                if (remindersList.isEmpty() && notifyDays > 0) {
+                if (remindersList.isEmpty() && minuteRemindersList.isEmpty() && notifyDays > 0) {
                     remindersList.add(notifyDays)
                 }
                 remindersList.sort()
+                minuteRemindersList.sort()
                 list.add(
                     CategoryItem(
                         name = obj.getString("name"),
                         icon = obj.optString("icon", "🏷️"),
                         colorHex = obj.optString("colorHex", "#3B82F6"),
                         notifyDaysBefore = remindersList.firstOrNull() ?: notifyDays,
-                        customReminders = remindersList
+                        customReminders = remindersList,
+                        customMinuteReminders = minuteRemindersList
                     )
                 )
             }
@@ -76,12 +87,17 @@ object CategoryManager {
             val remindersArray = JSONArray()
             sortedReminders.forEach { remindersArray.put(it) }
 
+            val sortedMinuteReminders = item.customMinuteReminders.filter { it > 0 }.distinct().sorted()
+            val minuteRemindersArray = JSONArray()
+            sortedMinuteReminders.forEach { minuteRemindersArray.put(it) }
+
             val obj = JSONObject().apply {
                 put("name", item.name)
                 put("icon", item.icon)
                 put("colorHex", item.colorHex)
-                put("notifyDaysBefore", sortedReminders.firstOrNull() ?: item.notifyDaysBefore)
+                put("notifyDaysBefore", sortedReminders.firstOrNull() ?: 0)
                 put("customReminders", remindersArray)
+                put("customMinuteReminders", minuteRemindersArray)
             }
             jsonArray.put(obj)
         }

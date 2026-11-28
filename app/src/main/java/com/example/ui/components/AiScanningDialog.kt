@@ -539,19 +539,37 @@ fun AiScanningDialog(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Model Selector Chips
+                        // Custom Model ID Input + Quick Presets
                         Text(
-                            text = "AI Model for Analysis:",
+                            text = "OpenRouter Model ID:",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = textPrimary,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(4.dp))
 
+                        OutlinedTextField(
+                            value = selectedModel,
+                            onValueChange = { selectedModel = it },
+                            placeholder = { Text("baidu/ernie-5.5-flash-preview:free", fontSize = 11.sp) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color(0xFFEC4899),
+                                unfocusedBorderColor = cardBorder,
+                                focusedContainerColor = if (isDark) Color(0xFF1E1A18) else Color(0xFFFFFFFF),
+                                unfocusedContainerColor = if (isDark) Color(0xFF1E1A18) else Color(0xFFFFFFFF)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
                         val availableModels = listOf(
+                            "baidu/ernie-5.5-flash-preview:free" to "ERNIE 5.5 (Free)",
+                            "meta-llama/llama-3.3-70b-instruct:free" to "Llama 70B (Free)",
                             "openai/gpt-4o-mini" to "gpt-4o-mini",
-                            "~openai/gpt-sol-latest" to "gpt-sol-latest",
-                            "meta-llama/llama-3.3-70b-instruct:free" to "Free Llama 70B",
                             "google/gemini-2.0-flash-001" to "gemini-flash"
                         )
 
@@ -560,7 +578,7 @@ fun AiScanningDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             availableModels.forEach { (modelId, label) ->
-                                val isSelected = selectedModel == modelId
+                                val isSelected = selectedModel.trim() == modelId
                                 FilterChip(
                                     selected = isSelected,
                                     onClick = { selectedModel = modelId },
@@ -583,7 +601,8 @@ fun AiScanningDialog(
                         ) {
                             Button(
                                 onClick = {
-                                    onAnalyzeWithAi(state.imagePath, editableText, selectedModel)
+                                    val effectiveModel = selectedModel.trim().ifBlank { OpenRouterExpiryService.DEFAULT_MODEL }
+                                    onAnalyzeWithAi(state.imagePath, editableText, effectiveModel)
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
@@ -921,7 +940,12 @@ fun AiScanningDialog(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        var reviewModelInput by remember(currentConfiguredModel) {
+                            mutableStateOf(currentConfiguredModel.ifBlank { OpenRouterExpiryService.DEFAULT_MODEL })
+                        }
+                        var showModelSwitcher by remember { mutableStateOf(false) }
 
                         // Actions
                         Column(
@@ -939,9 +963,30 @@ fun AiScanningDialog(
                                 Text("Apply to Event Form", fontWeight = FontWeight.Bold)
                             }
 
+                            AnimatedVisibility(visible = showModelSwitcher) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedTextField(
+                                        value = reviewModelInput,
+                                        onValueChange = { reviewModelInput = it },
+                                        label = { Text("OpenRouter Model ID", fontSize = 11.sp) },
+                                        placeholder = { Text("baidu/ernie-5.5-flash-preview:free", fontSize = 11.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
+                            }
+
                             OutlinedButton(
                                 onClick = {
-                                    onAnalyzeWithAi(state.imagePath, state.ocrText, currentConfiguredModel)
+                                    if (!showModelSwitcher) {
+                                        showModelSwitcher = true
+                                    } else {
+                                        val effectiveModel = reviewModelInput.trim().ifBlank { OpenRouterExpiryService.DEFAULT_MODEL }
+                                        onAnalyzeWithAi(state.imagePath, state.ocrText, effectiveModel)
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
@@ -949,7 +994,10 @@ fun AiScanningDialog(
                             ) {
                                 Icon(imageVector = Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Re-analyze / Try Another Model", color = textPrimary)
+                                Text(
+                                    if (showModelSwitcher) "Run with Model Above" else "Re-analyze / Try Another Model",
+                                    color = textPrimary
+                                )
                             }
                         }
                     }
@@ -1053,7 +1101,25 @@ fun AiScanningDialog(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        var retryModelInput by remember(currentConfiguredModel) {
+                            mutableStateOf(currentConfiguredModel.ifBlank { OpenRouterExpiryService.DEFAULT_MODEL })
+                        }
+
+                        if (state.canRetry && state.rawOcr.isNotBlank()) {
+                            OutlinedTextField(
+                                value = retryModelInput,
+                                onValueChange = { retryModelInput = it },
+                                label = { Text("Try a different OpenRouter Model ID", fontSize = 11.sp) },
+                                placeholder = { Text("baidu/ernie-5.5-flash-preview:free", fontSize = 11.sp) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
 
                         // Action Buttons
                         Column(
@@ -1078,7 +1144,8 @@ fun AiScanningDialog(
                             if (state.canRetry && state.rawOcr.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = {
-                                        onAnalyzeWithAi(state.imagePath, state.rawOcr, currentConfiguredModel)
+                                        val effectiveModel = retryModelInput.trim().ifBlank { OpenRouterExpiryService.DEFAULT_MODEL }
+                                        onAnalyzeWithAi(state.imagePath, state.rawOcr, effectiveModel)
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp),

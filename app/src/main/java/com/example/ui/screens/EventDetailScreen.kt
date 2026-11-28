@@ -364,11 +364,19 @@ fun EventDetailScreen(
 
             // Scheduled Alerts & Custom Period Reminders Bento Box
             val parsedCustomReminders = remember(event.customRemindersJson, event.category) {
-                val list = com.example.notifications.NotificationScheduler.parseCustomReminders(event.customRemindersJson)
-                if (list.isNotEmpty()) list
-                else {
+                if (event.customRemindersJson.isNotBlank()) {
+                    com.example.notifications.NotificationScheduler.parseCustomReminders(event.customRemindersJson)
+                } else {
                     val cat = com.example.data.CategoryManager.getCategoryByName(context, event.category)
                     cat.customReminders
+                }
+            }
+            val parsedMinuteReminders = remember(event.customRemindersJson, event.category) {
+                if (event.customRemindersJson.isNotBlank()) {
+                    com.example.notifications.NotificationScheduler.parseCustomMinuteReminders(event.customRemindersJson)
+                } else {
+                    val cat = com.example.data.CategoryManager.getCategoryByName(context, event.category)
+                    cat.customMinuteReminders
                 }
             }
 
@@ -400,7 +408,7 @@ fun EventDetailScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    if (parsedCustomReminders.isNotEmpty() || event.notify6HoursBefore || event.notify1HourBefore || event.notifyAtExpiry) {
+                    if (parsedCustomReminders.isNotEmpty() || parsedMinuteReminders.isNotEmpty() || event.notify6HoursBefore || event.notify1HourBefore || event.notifyAtExpiry) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -413,10 +421,26 @@ fun EventDetailScreen(
                                     border = BorderStroke(1.dp, Color(0xFF3B82F6))
                                 ) {
                                     Text(
-                                        text = "⏰ $days days before",
+                                        text = "⏰ $days ${if (days == 1) "day" else "days"} before",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            parsedMinuteReminders.sorted().forEach { mins ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (isDark) Color(0xFF2E1E40) else Color(0xFFF3E8FF),
+                                    border = BorderStroke(1.dp, Color(0xFF8B5CF6))
+                                ) {
+                                    Text(
+                                        text = "⏱️ ${com.example.notifications.NotificationScheduler.formatMinutesBefore(mins)}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isDark) Color(0xFFD8B4FE) else Color(0xFF6D28D9),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }

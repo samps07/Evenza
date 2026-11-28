@@ -215,6 +215,12 @@ fun CategorySettingsSection(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         // Alerts Section Placed Vertically Below Header (Ample Horizontal Width)
+                        val allReminderTokens = buildList {
+                            item.customReminders.sorted().forEach { add("${it}d") }
+                            item.customMinuteReminders.sorted().forEach {
+                                add(com.example.notifications.NotificationScheduler.formatMinutesShort(it))
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.NotificationsActive,
@@ -224,9 +230,9 @@ fun CategorySettingsSection(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             val alertSummary = when {
-                                item.customReminders.isEmpty() -> "No early alert configured"
-                                item.customReminders.size == 1 -> "Alert ${item.customReminders.first()}d before expiry"
-                                else -> "Alerts: ${item.customReminders.joinToString(", ") { "${it}d" }} before expiry"
+                                allReminderTokens.isEmpty() -> "No early alert configured"
+                                allReminderTokens.size == 1 -> "Alert ${allReminderTokens.first()} before expiry"
+                                else -> "Alerts: ${allReminderTokens.joinToString(", ")} before expiry"
                             }
                             Text(
                                 text = alertSummary,
@@ -234,11 +240,11 @@ fun CategorySettingsSection(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 ),
-                                color = if (item.customReminders.isNotEmpty()) Color(0xFF2563EB) else textSecondary
+                                color = if (allReminderTokens.isNotEmpty()) Color(0xFF2563EB) else textSecondary
                             )
                         }
 
-                        if (item.customReminders.size > 1) {
+                        if (allReminderTokens.size > 1) {
                             Spacer(modifier = Modifier.height(6.dp))
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -256,6 +262,21 @@ fun CategorySettingsSection(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                item.customMinuteReminders.sorted().forEach { m ->
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (isDark) Color(0xFF2E1E40) else Color(0xFFF3E8FF),
+                                        border = BorderStroke(0.5.dp, Color(0xFF8B5CF6))
+                                    ) {
+                                        Text(
+                                            text = "${com.example.notifications.NotificationScheduler.formatMinutesShort(m)} before",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (isDark) Color(0xFFD8B4FE) else Color(0xFF6D28D9),
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -302,12 +323,13 @@ fun CategorySettingsSection(
             initialIcon = initialItem.icon,
             initialColorHex = initialItem.colorHex,
             initialCustomReminders = if (initialItem.customReminders.isNotEmpty()) initialItem.customReminders else (if (initialItem.notifyDaysBefore > 0) listOf(initialItem.notifyDaysBefore) else emptyList()),
+            initialCustomMinuteReminders = initialItem.customMinuteReminders,
             isEditing = isEditing,
             onDismiss = {
                 isCreatingNew = false
                 categoryToEdit = null
             },
-            onSave = { name, icon, colorHex, customReminders ->
+            onSave = { name, icon, colorHex, customReminders, customMinuteReminders ->
                 if (name.isBlank()) {
                     Toast.makeText(context, "Category name cannot be empty", Toast.LENGTH_SHORT).show()
                     return@CategoryFormDialog
@@ -316,8 +338,9 @@ fun CategorySettingsSection(
                     name = name.trim(),
                     icon = if (icon.isNotBlank()) icon.trim() else "🏷️",
                     colorHex = colorHex,
-                    notifyDaysBefore = customReminders.firstOrNull() ?: 1,
-                    customReminders = customReminders
+                    notifyDaysBefore = customReminders.firstOrNull() ?: 0,
+                    customReminders = customReminders,
+                    customMinuteReminders = customMinuteReminders
                 )
                 if (isEditing) {
                     if (!initialItem.name.equals(newItem.name, ignoreCase = true)) {
@@ -381,9 +404,10 @@ private fun CategoryFormDialog(
     initialIcon: String,
     initialColorHex: String,
     initialCustomReminders: List<Int>,
+    initialCustomMinuteReminders: List<Int> = emptyList(),
     isEditing: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, icon: String, colorHex: String, customReminders: List<Int>) -> Unit
+    onSave: (name: String, icon: String, colorHex: String, customReminders: List<Int>, customMinuteReminders: List<Int>) -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
     val textPrimary = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
@@ -396,6 +420,10 @@ private fun CategoryFormDialog(
         mutableStateOf(initialCustomReminders.filter { it > 0 }.toSet())
     }
     var customDaysInput by remember { mutableStateOf("") }
+    var selectedMinuteReminders by remember {
+        mutableStateOf(initialCustomMinuteReminders.filter { it > 0 }.toSet())
+    }
+    var customMinutesInput by remember { mutableStateOf("") }
 
     val presetIcons = listOf("🍞", "💊", "🥛", "🧃", "🥫", "💄", "⏳", "🧴", "🍎", "🥩", "🧼", "🍪", "🍷", "🔋", "📦")
     val presetColors = listOf(
@@ -669,11 +697,93 @@ private fun CategoryFormDialog(
                     Text("Add Custom Reminder", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
-                // Selected Reminders list
-                if (selectedReminders.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Custom Minute Reminders
+                Text(
+                    text = "Custom Timed Alerts (Minutes Before)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = textPrimary
+                )
+                Text(
+                    text = "Pick preset minute alerts or enter any custom number of minutes before expiry:",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = textSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        5 to "5 min",
+                        10 to "10 min",
+                        15 to "15 min",
+                        30 to "30 min",
+                        45 to "45 min",
+                        120 to "120 min"
+                    ).forEach { (mins, label) ->
+                        val isSelected = selectedMinuteReminders.contains(mins)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedMinuteReminders = if (isSelected) {
+                                    selectedMinuteReminders - mins
+                                } else {
+                                    selectedMinuteReminders + mins
+                                }
+                            },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8B5CF6),
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = customMinutesInput,
+                    onValueChange = { input ->
+                        if (input.all { it.isDigit() } && input.length <= 5) {
+                            customMinutesInput = input
+                        }
+                    },
+                    label = { Text("Minutes before expiry (e.g. 20)") },
+                    placeholder = { Text("Enter number of minutes") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Button(
+                    onClick = {
+                        val parsed = customMinutesInput.toIntOrNull()
+                        if (parsed != null && parsed > 0) {
+                            selectedMinuteReminders = selectedMinuteReminders + parsed
+                            customMinutesInput = ""
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add Minute Alert", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+
+                // Selected Reminders list (days + minutes)
+                if (selectedReminders.isNotEmpty() || selectedMinuteReminders.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Active Reminders: (${selectedReminders.size} scheduled)",
+                        text = "Active Reminders: (${selectedReminders.size + selectedMinuteReminders.size} scheduled)",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                         color = Color(0xFF2563EB)
                     )
@@ -694,7 +804,7 @@ private fun CategoryFormDialog(
                                     modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
                                 ) {
                                     Text(
-                                        text = "$days days before",
+                                        text = "$days ${if (days == 1) "day" else "days"} before",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
@@ -705,8 +815,38 @@ private fun CategoryFormDialog(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
-                                            contentDescription = "Remove reminder",
+                                            contentDescription = "Remove day reminder",
                                             tint = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8),
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        selectedMinuteReminders.sorted().forEach { mins ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDark) Color(0xFF2E1E40) else Color(0xFFF3E8FF),
+                                border = BorderStroke(1.dp, Color(0xFF8B5CF6))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+                                ) {
+                                    Text(
+                                        text = com.example.notifications.NotificationScheduler.formatMinutesBefore(mins),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isDark) Color(0xFFD8B4FE) else Color(0xFF6D28D9)
+                                    )
+                                    IconButton(
+                                        onClick = { selectedMinuteReminders = selectedMinuteReminders - mins },
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove minute reminder",
+                                            tint = if (isDark) Color(0xFFD8B4FE) else Color(0xFF6D28D9),
                                             modifier = Modifier.size(12.dp)
                                         )
                                     }
@@ -717,7 +857,7 @@ private fun CategoryFormDialog(
                 } else {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "No early reminders set. Select preset chips or add custom days above.",
+                        text = "No early reminders set. Select preset chips or add custom days/minutes above.",
                         fontSize = 11.sp,
                         color = textSecondary
                     )
@@ -726,7 +866,7 @@ private fun CategoryFormDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, icon, colorHex, selectedReminders.sorted()) },
+                onClick = { onSave(name, icon, colorHex, selectedReminders.sorted(), selectedMinuteReminders.sorted()) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
             ) {
                 Text(if (isEditing) "Save Changes" else "Add Category", fontWeight = FontWeight.Bold)
