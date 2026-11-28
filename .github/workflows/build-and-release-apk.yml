@@ -58,10 +58,31 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Compute Incremental App Version
+        id: version
+        run: |
+          BASE_VERSION=$(grep -o 'val baseVersion = "[^"]*"' app/build.gradle.kts | head -n 1 | cut -d '"' -f 2)
+          if [ -z "$BASE_VERSION" ]; then
+            BASE_VERSION="1.0"
+          fi
 
-      - name: Prepare APK Asset & Release Tag
+          VERSION_CODE="${{ github.run_number }}"
+          APP_VERSION="${BASE_VERSION}.${VERSION_CODE}"
+          TAG_NAME="Evenza-v${APP_VERSION}"
+          RELEASE_TITLE="Evenza v${APP_VERSION}"
+
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
+          echo "app_version=$APP_VERSION" >> $GITHUB_OUTPUT
+          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
+          echo "release_title=$RELEASE_TITLE" >> $GITHUB_OUTPUT
+
+      - name: Build Debug APK
+        run: >
+          gradle assembleDebug --no-daemon --stacktrace
+          -PappVersionCode=${{ steps.version.outputs.version_code }}
+          -PappVersionName=${{ steps.version.outputs.app_version }}
+
+      - name: Prepare APK Asset
         id: prepare_apk
         run: |
           APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
@@ -70,50 +91,38 @@ jobs:
             exit 1
           fi
 
-          # Extract version from app/build.gradle.kts
-          APP_VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -n 1 | cut -d '"' -f 2)
-          if [ -z "$APP_VERSION" ]; then
-            APP_VERSION="1.0"
-          fi
-
+          APP_VERSION="${{ steps.version.outputs.app_version }}"
           OUTPUT_APK="app/build/outputs/apk/debug/Evenza-v${APP_VERSION}-debug.apk"
           cp "$APK_PATH" "$OUTPUT_APK"
-          
-          # Tag format requested: Evenza and its version number (e.g. Evenza-v1.0)
-          TAG_NAME="Evenza-v${APP_VERSION}"
-          RELEASE_TITLE="Evenza v${APP_VERSION}"
 
           echo "apk_path=$OUTPUT_APK" >> $GITHUB_OUTPUT
-          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
-          echo "release_title=$RELEASE_TITLE" >> $GITHUB_OUTPUT
-          echo "app_version=$APP_VERSION" >> $GITHUB_OUTPUT
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Evenza-debug-apk
+          name: Evenza-v${{ steps.version.outputs.app_version }}-debug-apk
           path: ${{ steps.prepare_apk.outputs.apk_path }}
           retention-days: 90
 
       - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.prepare_apk.outputs.tag_name }}
-          name: ${{ steps.prepare_apk.outputs.release_title }}
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: ${{ steps.version.outputs.release_title }}
           body: |
-            ### 📱 Evenza v${{ steps.prepare_apk.outputs.app_version }} - APK Release
+            ### 📱 Evenza v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.version_code }}) - APK Release
 
-            Automated Android release build for Evenza.
+            Automated incremental Android release build for Evenza.
 
-            - **Release**: `${{ steps.prepare_apk.outputs.release_title }}`
-            - **Tag**: `${{ steps.prepare_apk.outputs.tag_name }}`
+            - **Version**: `v${{ steps.version.outputs.app_version }}` (Build `${{ steps.version.outputs.version_code }}`)
+            - **Tag**: `${{ steps.version.outputs.tag_name }}`
             - **Commit**: `${{ github.sha }}`
             - **Branch**: `${{ github.ref_name }}`
 
             #### 📥 How to Install:
-            1. Download the `Evenza-v${{ steps.prepare_apk.outputs.app_version }}-debug.apk` file attached below directly onto your Android phone.
+            1. Download the `Evenza-v${{ steps.version.outputs.app_version }}-debug.apk` file attached below directly onto your Android phone.
             2. Open the downloaded `.apk` file and tap **Install**.
-            3. If prompted, allow installations from your browser/file manager.
+            3. You can verify you are on the latest release at the bottom of **Settings** inside Evenza (`Evenza v${{ steps.version.outputs.app_version }} (Build ${{ steps.version.outputs.version_code }})`).
           draft: false
           prerelease: false
           files: ${{ steps.prepare_apk.outputs.apk_path }}

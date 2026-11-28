@@ -1202,6 +1202,22 @@ fun SettingsContent(
             modifier = Modifier.fillMaxWidth()
         )
 
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = "Evenza v${com.example.BuildConfig.VERSION_NAME} (Build ${com.example.BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                letterSpacing = 0.3.sp
+            ),
+            color = textSecondary.copy(alpha = 0.85f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_app_version")
+        )
+
         Spacer(modifier = Modifier.height(36.dp))
     }
 }
