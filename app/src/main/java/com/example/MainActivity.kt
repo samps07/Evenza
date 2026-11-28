@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
                                             onOcrMaxResolutionChange = { viewModel.setOcrMaxResolution(it) },
                                             onOcrRotationsChange = { viewModel.setOcrRotations(it) },
                                             onCategoriesChanged = { viewModel.refreshCategories() },
+                                            onBackupRestored = { viewModel.reloadAfterBackupRestore() },
                                             onBack = { viewModel.closeSettings() }
                                         )
                                     }
@@ -243,7 +244,8 @@ class MainActivity : ComponentActivity() {
                                             onOcrSharpeningChange = { viewModel.setOcrSharpening(it) },
                                             onOcrMaxResolutionChange = { viewModel.setOcrMaxResolution(it) },
                                             onOcrRotationsChange = { viewModel.setOcrRotations(it) },
-                                            onCategoriesChanged = { viewModel.refreshCategories() }
+                                            onCategoriesChanged = { viewModel.refreshCategories() },
+                                            onBackupRestored = { viewModel.reloadAfterBackupRestore() }
                                         )
                                     }
                                 }

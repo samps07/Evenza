@@ -71,6 +71,7 @@ import com.example.data.CategoryManager
 @Composable
 fun CategorySettingsSection(
     modifier: Modifier = Modifier,
+    refreshTrigger: Int = 0,
     onCategoriesChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -80,7 +81,7 @@ fun CategorySettingsSection(
     val textPrimary = if (isDark) Color(0xFFF5F2F0) else Color(0xFF1E293B)
     val textSecondary = Color(0xFF64748B)
 
-    var categories by remember { mutableStateOf(CategoryManager.getCategories(context)) }
+    var categories by remember(refreshTrigger) { mutableStateOf(CategoryManager.getCategories(context)) }
 
     // Dialog states
     var categoryToEdit by remember { mutableStateOf<CategoryItem?>(null) }

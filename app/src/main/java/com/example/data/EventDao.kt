@@ -43,6 +43,9 @@ interface EventDao {
     @Query("DELETE FROM countdown_events WHERE id = :id")
     suspend fun deleteEventById(id: Long)
 
+    @Query("DELETE FROM countdown_events")
+    suspend fun deleteAllEvents()
+
     @Query("UPDATE countdown_events SET category = :newCategory WHERE category = :oldCategory")
     suspend fun updateCategoryName(oldCategory: String, newCategory: String)
 

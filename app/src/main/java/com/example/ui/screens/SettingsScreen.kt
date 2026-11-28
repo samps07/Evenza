@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.MenuBook
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.text.style.TextAlign
+import com.example.ui.components.BackupRestoreSection
 import com.example.ui.components.CategorySettingsSection
 import com.example.ui.components.SettingsAccordionCard
 import androidx.compose.material3.Button
@@ -75,6 +77,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -123,6 +126,7 @@ fun SettingsScreen(
     onOcrMaxResolutionChange: (Int) -> Unit = {},
     onOcrRotationsChange: (Boolean) -> Unit = {},
     onCategoriesChanged: () -> Unit = {},
+    onBackupRestored: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val isDark = isSystemInDarkTheme()
@@ -179,6 +183,7 @@ fun SettingsScreen(
             onOcrMaxResolutionChange = onOcrMaxResolutionChange,
             onOcrRotationsChange = onOcrRotationsChange,
             onCategoriesChanged = onCategoriesChanged,
+            onBackupRestored = onBackupRestored,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
@@ -213,6 +218,7 @@ fun SettingsContent(
     onOcrMaxResolutionChange: (Int) -> Unit = {},
     onOcrRotationsChange: (Boolean) -> Unit = {},
     onCategoriesChanged: () -> Unit = {},
+    onBackupRestored: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = isSystemInDarkTheme()
@@ -238,7 +244,9 @@ fun SettingsContent(
     var expandedAppearance by remember { mutableStateOf(false) }
     var expandedSort by remember { mutableStateOf(false) }
     var expandedTimeFormat by remember { mutableStateOf(false) }
+    var expandedBackupRestore by remember { mutableStateOf(false) }
     var expandedWidgetGuide by remember { mutableStateOf(false) }
+    var categoriesRefreshKey by remember { mutableIntStateOf(0) }
 
     Column(
         modifier = modifier
@@ -900,7 +908,10 @@ fun SettingsContent(
             onToggleExpand = { expandedCategories = !expandedCategories },
             badgeText = "Categories"
         ) {
-            CategorySettingsSection(onCategoriesChanged = onCategoriesChanged)
+            CategorySettingsSection(
+                refreshTrigger = categoriesRefreshKey,
+                onCategoriesChanged = onCategoriesChanged
+            )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -1083,7 +1094,30 @@ fun SettingsContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 8. Home-Screen Widget Guide Accordion Card (Requirement 5)
+        // 8. Backup & Restore Accordion Card
+        SettingsAccordionCard(
+            title = "Backup & Restore",
+            subtitle = "Export or import events, photos, categories & settings (.zip)",
+            icon = Icons.Outlined.FolderZip,
+            iconBgColor = if (isDark) Color(0xFF132D24) else Color(0xFFECFDF5),
+            iconTintColor = Color(0xFF059669),
+            isExpanded = expandedBackupRestore,
+            onToggleExpand = { expandedBackupRestore = !expandedBackupRestore },
+            badgeText = "ZIP",
+            badgeColor = Color(0xFF047857),
+            badgeBgColor = if (isDark) Color(0xFF1E2621) else Color(0xFFECFDF5)
+        ) {
+            BackupRestoreSection(
+                onBackupRestored = {
+                    categoriesRefreshKey += 1
+                    onBackupRestored()
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 9. Home-Screen Widget Guide Accordion Card (Requirement 5)
         SettingsAccordionCard(
             title = "Widgets",
             subtitle = "How to add and configure widgets",

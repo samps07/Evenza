@@ -266,6 +266,40 @@ class CounterViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {}
     }
 
+    fun reloadAfterBackupRestore() {
+        _sortMode.value = if (prefs.getString("sort_mode", "URGENCY") == "CUSTOM") SortMode.CUSTOM else SortMode.URGENCY
+        _themePreference.value = prefs.getString("theme_mode", "System") ?: "System"
+        _timeFormatPreference.value = prefs.getString("time_format", "12h") ?: "12h"
+        _uiScalePreference.value = prefs.getFloat("ui_scale", 1.0f)
+        _openRouterApiKey.value = prefs.getString("openrouter_api_key", "") ?: ""
+        _openRouterModel.value = prefs.getString("openrouter_model", OpenRouterExpiryService.DEFAULT_MODEL)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && it != "~openai/gpt-sol-latest" }
+            ?: OpenRouterExpiryService.DEFAULT_MODEL
+        _openRouterBaseUrl.value = prefs.getString("openrouter_base_url", OpenRouterExpiryService.DEFAULT_BASE_URL)
+            ?.trim()
+            ?.ifBlank { OpenRouterExpiryService.DEFAULT_BASE_URL }
+            ?: OpenRouterExpiryService.DEFAULT_BASE_URL
+        _openRouterPrompt.value = prefs.getString("openrouter_system_prompt", OpenRouterExpiryService.DEFAULT_SYSTEM_PROMPT)
+            ?: OpenRouterExpiryService.DEFAULT_SYSTEM_PROMPT
+        _ocrConfig.value = OcrConfig(
+            mode = try {
+                OcrMode.valueOf(prefs.getString("ocr_mode", OcrMode.DEEP_SCAN.name) ?: OcrMode.DEEP_SCAN.name)
+            } catch (_: Exception) {
+                OcrMode.DEEP_SCAN
+            },
+            maxResolution = prefs.getInt("ocr_max_res", 1800),
+            contrastBoost = prefs.getBoolean("ocr_contrast_boost", true),
+            sharpening = prefs.getBoolean("ocr_sharpening", true),
+            checkRotations = prefs.getBoolean("ocr_rotations", false)
+        )
+        _selectedCategory.value = "All"
+        _categoriesVersion.value += 1
+        try {
+            CounterWidgetProvider.updateAllWidgets(getApplication())
+        } catch (_: Exception) {}
+    }
+
     fun updateCategoryNameInEvents(oldCategory: String, newCategory: String) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.updateCategoryName(oldCategory, newCategory)

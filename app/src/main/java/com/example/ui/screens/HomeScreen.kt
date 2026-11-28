@@ -120,7 +120,8 @@ fun HomeScreen(
     onOcrSharpeningChange: (Boolean) -> Unit = {},
     onOcrMaxResolutionChange: (Int) -> Unit = {},
     onOcrRotationsChange: (Boolean) -> Unit = {},
-    onCategoriesChanged: () -> Unit = {}
+    onCategoriesChanged: () -> Unit = {},
+    onBackupRestored: () -> Unit = {}
 ) {
     var activeTab by remember { mutableStateOf(HomeBentoTab.OVERVIEW) }
     var isSearchActive by remember { mutableStateOf(false) }
@@ -705,6 +706,7 @@ fun HomeScreen(
                         onOcrMaxResolutionChange = onOcrMaxResolutionChange,
                         onOcrRotationsChange = onOcrRotationsChange,
                         onCategoriesChanged = onCategoriesChanged,
+                        onBackupRestored = onBackupRestored,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
